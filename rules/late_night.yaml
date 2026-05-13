@@ -1,0 +1,28 @@
+# 深夜访问检测规则
+# 检测在深夜时段（23:00-06:00）进行的健康卡访问
+
+rule_type: late_night
+name: 深夜访问检测
+description: 检测在深夜时段进行的健康卡访问
+
+enabled: true
+
+parameters:
+  # 深夜开始时间（小时，0-23）
+  start_hour: 23
+  # 深夜结束时间（小时，0-23）
+  end_hour: 6
+
+severity: warn
+
+# 触发条件：访问时间在深夜时段内
+condition:
+  type: time_range
+  field: timestamp
+  start: 23:00
+  end: 06:00
+
+message_template: "深夜访问: {time}"
+
+# 标注为需要人工复核
+require_review: true

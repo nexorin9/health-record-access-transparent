@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>健康档案读取透明化 - 访问记录查询</title>
+    <style>
+        :root {
+            --primary-blue: #1a3a5c;
+            --secondary-blue: #2c5282;
+            --light-blue: #e6f0f7;
+            --accent-blue: #3182ce;
+            --text-dark: #1a202c;
+            --text-gray: #4a5568;
+            --border-color: #cbd5e0;
+            --success-green: #38a169;
+            --warning-yellow: #d69e2e;
+            --error-red: #e53e3e;
+            --bg-white: #ffffff;
+            --bg-gray: #f7fafc;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-gray);
+            color: var(--text-dark);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* 头部样式 */
+        .header {
+            background: linear-gradient(135deg, var(--primary-blue) 0%, var(--secondary-blue) 100%);
+            color: white;
+            padding: 30px 20px;
+            border-radius: 8px;
+            margin-bottom: 24px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+
+        /* 搜索面板 */
+        .search-panel {
+            background: var(--bg-white);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+        }
+
+        .search-panel h3 {
+            color: var(--primary-blue);
+            margin-bottom: 16px;
+            font-size: 16px;
+        }
+
+        .search-form {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .search-input {
+            flex: 1;
+            min-width: 200px;
+            padding: 10px 14px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 14px;
+            transition: border-color 0.2s;
+        }
+
+        .search-input:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 3px rgba(49, 130, 206, 0.1);
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background-color: var(--accent-blue);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background-color: var(--secondary-blue);
+        }
+
+        .btn-secondary {
+            background-color: var(--bg-gray);
+            color: var(--text-dark);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-secondary:hover {
+            background-color: var(--light-blue);
+        }
+
+        /* 快捷选择 */
+        .quick-select {
+            margin-top: 12px;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .quick-btn {
+            padding: 4px 12px;
+            font-size: 12px;
+            background-color: var(--light-blue);
+            color: var(--secondary-blue);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .quick-btn:hover {
+            background-color: var(--accent-blue);
+            color: white;
+            border-color: var(--accent-blue);
+        }
+
+        /* 统计卡片 */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--bg-white);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+            border-left: 4px solid var(--accent-blue);
+        }
+
+        .stat-card.warning {
+            border-left-color: var(--warning-yellow);
+        }
+
+        .stat-card.error {
+            border-left-color: var(--error-red);
+        }
+
+        .stat-card.success {
+            border-left-color: var(--success-green);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: var(--text-gray);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: var(--text-dark);
+        }
+
+        .stat-sub {
+            font-size: 12px;
+            color: var(--text-gray);
+            margin-top: 4px;
+        }
+
+        /* 面板样式 */
+        .panel {
+            background: var(--bg-white);
+            border-radius: 8px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+        }
+
+        .panel-header {
+            background-color: var(--light-blue);
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .panel-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--primary-blue);
+        }
+
+        .panel-body {
+            padding: 20px;
+        }
+
+        /* 时间轴样式 */
+        .timeline {
+            position: relative;
+            padding-left: 30px;
+        }
+
+        .timeline::before {
+            content: '';
+            position: absolute;
+            left: 10px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background-color: var(--border-color);
+        }
+
+        .timeline-item {
+            position: relative;
+            margin-bottom: 20px;
+            padding: 16px;
+            background-color: var(--bg-gray);
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -24px;
+            top: 20px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: var(--accent-blue);
+            border: 2px solid var(--bg-white);
+        }
+
+        .timeline-item.anomaly {
+            border-color: var(--error-red);
+            background-color: #fff5f5;
+        }
+
+        .timeline-item.anomaly::before {
+            background-color: var(--error-red);
+        }
+
+        .timeline-time {
+            font-size: 12px;
+            color: var(--text-gray);
+            margin-bottom: 4px;
+        }
+
+        .timeline-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-dark);
+            margin-bottom: 4px;
+        }
+
+        .timeline-desc {
+            font-size: 13px;
+            color: var(--text-gray);
+        }
+
+        .timeline-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            font-size: 11px;
+            border-radius: 10px;
+            margin-left: 8px;
+        }
+
+        .badge-normal {
+            background-color: var(--light-blue);
+            color: var(--secondary-blue);
+        }
+
+        .badge-warning {
+            background-color: #fef3c7;
+            color: #92400e;
+        }
+
+        .badge-error {
+            background-color: #fed7d7;
+            color: #c53030;
+        }
+
+        /* 表格样式 */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .data-table th {
+            background-color: var(--light-blue);
+            color: var(--primary-blue);
+            font-weight: 600;
+            text-align: left;
+            padding: 12px 16px;
+            font-size: 13px;
+            border-bottom: 2px solid var(--border-color);
+        }
+
+        .data-table td {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 13px;
+        }
+
+        .data-table tr:hover {
+            background-color: var(--bg-gray);
+        }
+
+        .data-table tr.anomaly-row {
+            background-color: #fff5f5;
+        }
+
+        /* 图表区域 */
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-bottom: 20px;
+        }
+
+        /* 过滤控件 */
+        .filter-bar {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+
+        .filter-select {
+            padding: 8px 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 13px;
+            background-color: white;
+            cursor: pointer;
+        }
+
+        /* 分页 */
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            margin-top: 20px;
+        }
+
+        .page-btn {
+            padding: 8px 12px;
+            border: 1px solid var(--border-color);
+            background-color: white;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .page-btn:hover {
+            background-color: var(--light-blue);
+        }
+
+        .page-btn.active {
+            background-color: var(--accent-blue);
+            color: white;
+            border-color: var(--accent-blue);
+        }
+
+        /* 患者信息卡片 */
+        .patient-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            padding: 20px;
+            background-color: var(--bg-gray);
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .info-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .info-label {
+            font-size: 12px;
+            color: var(--text-gray);
+            margin-bottom: 4px;
+        }
+
+        .info-value {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-dark);
+        }
+
+        /* 无数据提示 */
+        .no-data {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-gray);
+        }
+
+        .no-data-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .container {
+                padding: 12px;
+            }
+
+            .header {
+                padding: 20px 16px;
+            }
+
+            .header h1 {
+                font-size: 22px;
+            }
+
+            .search-form {
+                flex-direction: column;
+            }
+
+            .search-input {
+                min-width: 100%;
+            }
+
+            .stats-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .panel-body {
+                padding: 12px;
+            }
+
+            .data-table {
+                font-size: 12px;
+            }
+
+            .data-table th,
+            .data-table td {
+                padding: 8px;
+            }
+        }
+
+        /* 加载状态 */
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--border-color);
+            border-top-color: var(--accent-blue);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Tab 样式 */
+        .tabs {
+            display: flex;
+            border-bottom: 2px solid var(--border-color);
+            margin-bottom: 20px;
+        }
+
+        .tab {
+            padding: 12px 24px;
+            font-size: 14px;
+            color: var(--text-gray);
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -2px;
+            transition: all 0.2s;
+        }
+
+        .tab:hover {
+            color: var(--accent-blue);
+        }
+
+        .tab.active {
+            color: var(--accent-blue);
+            border-bottom-color: var(--accent-blue);
+            font-weight: 600;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 头部 -->
+        <div class="header">
+            <h1>健康档案读取透明化工具</h1>
+            <p>查询您的电子健康卡被访问记录，了解哪些机构在何时读取了您的健康数据</p>
+        </div>
+
+        <!-- 搜索面板 -->
+        <div class="search-panel">
+            <h3>查询患者访问记录</h3>
+            <div class="search-form">
+                <input type="text" id="patientIdInput" class="search-input" placeholder="输入患者ID（如：P001）">
+                <button class="btn btn-primary" onclick="searchPatient()">查询</button>
+                <button class="btn btn-secondary" onclick="loadAllData()">加载全部数据</button>
+            </div>
+            <div class="quick-select">
+                <span style="font-size: 12px; color: var(--text-gray);">快捷选择:</span>
+                <button class="quick-btn" onclick="selectPatient('P001')">P001</button>
+                <button class="quick-btn" onclick="selectPatient('P025')">P025</button>
+                <button class="quick-btn" onclick="selectPatient('P033')">P033</button>
+                <button class="quick-btn" onclick="selectPatient('P013')">P013</button>
+            </div>
+        </div>
+
+        <!-- 统计卡片 -->
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <div class="stat-label">总访问记录</div>
+                <div class="stat-value" id="totalRecords">-</div>
+                <div class="stat-sub">条</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">涉及患者</div>
+                <div class="stat-value" id="totalPatients">-</div>
+                <div class="stat-sub">人</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">涉及机构</div>
+                <div class="stat-value" id="totalInstitutions">-</div>
+                <div class="stat-sub">家</div>
+            </div>
+            <div class="stat-card warning" id="anomalyCard" style="display: none;">
+                <div class="stat-label">异常记录</div>
+                <div class="stat-value" id="totalAnomalies">-</div>
+                <div class="stat-sub">条</div>
+            </div>
+        </div>
+
+        <!-- 患者信息 -->
+        <div class="panel" id="patientPanel" style="display: none;">
+            <div class="panel-header">
+                <span class="panel-title">患者信息</span>
+            </div>
+            <div class="panel-body">
+                <div class="patient-info" id="patientInfo"></div>
+            </div>
+        </div>
+
+        <!-- 标签页 -->
+        <div class="panel" id="dataPanel" style="display: none;">
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('timeline')">时间轴视图</div>
+                <div class="tab" onclick="switchTab('table')">表格视图</div>
+                <div class="tab" onclick="switchTab('charts')">统计图表</div>
+                <div class="tab" onclick="switchTab('anomaly')">异常记录</div>
+            </div>
+
+            <!-- 时间轴视图 -->
+            <div class="tab-content active" id="timelineTab">
+                <div class="panel-body">
+                    <div class="filter-bar">
+                        <select class="filter-select" id="timelineFilter" onchange="filterTimeline()">
+                            <option value="all">全部记录</option>
+                            <option value="normal">正常记录</option>
+                            <option value="anomaly">仅异常</option>
+                        </select>
+                    </div>
+                    <div class="timeline" id="timelineContainer"></div>
+                </div>
+            </div>
+
+            <!-- 表格视图 -->
+            <div class="tab-content" id="tableTab">
+                <div class="panel-body">
+                    <div class="table-wrapper">
+                        <table class="data-table" id="dataTable">
+                            <thead>
+                                <tr>
+                                    <th>时间</th>
+                                    <th>机构名称</th>
+                                    <th>访问类型</th>
+                                    <th>数据范围</th>
+                                    <th>就诊ID</th>
+                                    <th>状态</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dataTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="pagination" id="tablePagination"></div>
+                </div>
+            </div>
+
+            <!-- 统计图表 -->
+            <div class="tab-content" id="chartsTab">
+                <div class="panel-body">
+                    <div class="chart-container">
+                        <canvas id="institutionChart"></canvas>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="accessTypeChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 异常记录 -->
+            <div class="tab-content" id="anomalyTab">
+                <div class="panel-body">
+                    <div class="filter-bar">
+                        <select class="filter-select" id="anomalyFilter" onchange="filterAnomaly()">
+                            <option value="all">全部异常</option>
+                            <option value="late_night">深夜访问</option>
+                            <option value="high_freq">高频访问</option>
+                        </select>
+                    </div>
+                    <div id="anomalyList"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 无数据提示 -->
+        <div class="no-data" id="noDataPrompt" style="display: none;">
+            <div class="no-data-icon">📋</div>
+            <p>请输入患者ID进行查询</p>
+        </div>
+
+        <!-- 加载状态 -->
+        <div class="loading" id="loadingIndicator" style="display: none;">
+            <div class="spinner"></div>
+        </div>
+    </div>
+
+    <script>
+        // 全局数据
+        let allData = null;
+        let currentPatientData = null;
+        let currentAnomalies = [];
+
+        // 示例数据（从CLI导出的JSON格式）
+        const samplePatientLogs = {"P001":{"patient_id":"P001","total_access_count":4,"institution_count":3,"first_access_time":"2024-01-08 09:07:44","last_access_time":"2024-10-17 02:40:34","data_scope_distribution":{"影像报告":1,"检验报告":1,"手术记录":1,"心电图":1}},"P025":{"patient_id":"P025","total_access_count":41,"institution_count":7,"first_access_time":"2024-01-15 08:00:00","last_access_time":"2024-12-20 18:30:00","data_scope_distribution":{"病历首页":15,"检验报告":12,"影像报告":8,"处方":6}}};
+
+        const sampleInstitutionStats = {"I001":{"institution_id":"I001","institution_name":"复旦大学附属中山医院","access_count":31,"patient_count":22},"I002":{"institution_id":"I002","institution_name":"北京协和医院","access_count":54,"patient_count":25}};
+
+        const sampleAnomalies = [
+            {"rule_name":"深夜访问检测","patient_id":"P001","institution_id":"I003","institution_name":"徐汇区华泾社区卫生服务站","severity":"warn","description":"深夜访问: 02:40","timestamp":"2024-10-17 02:40:34"},
+            {"rule_name":"高频访问检测","patient_id":"P025","institution_id":"I001","institution_name":"天河区员村社区卫生服务中心","severity":"warn","description":"高频访问: 当日第5次访问","timestamp":"2024-03-20 10:45:00"}
+        ];
+
+        const sampleRecords = [
+            {"record_id":"R001","patient_id":"P001","institution_name":"复旦大学附属中山医院","access_type":"读取","data_scope":"影像报告","timestamp":"2024-01-08 09:07:44","related_encounter_id":"ENC2","is_anomaly":false},
+            {"record_id":"R002","patient_id":"P001","institution_name":"徐汇区华泾社区卫生服务站","access_type":"读取","data_scope":"检验报告","timestamp":"2024-04-21 10:13:00","related_encounter_id":"ENC8","is_anomaly":false},
+            {"record_id":"R003","patient_id":"P001","institution_name":"武侯区玉林社区卫生服务中心","access_type":"查询","data_scope":"手术记录","timestamp":"2024-08-29 05:37:00","related_encounter_id":"ENC1","is_anomaly":true},
+            {"record_id":"R004","patient_id":"P001","institution_name":"武侯区玉林社区卫生服务中心","access_type":"读取","data_scope":"心电图","timestamp":"2024-10-17 02:40:34","related_encounter_id":"ENC5","is_anomaly":true}
+        ];
+
+        // 初始化
+        function init() {
+            // 从localStorage或URL参数获取患者ID
+            const urlParams = new URLSearchParams(window.location.search);
+            const patientId = urlParams.get('patient');
+            if (patientId) {
+                document.getElementById('patientIdInput').value = patientId;
+                searchPatient();
+            }
+        }
+
+        // 搜索患者
+        function searchPatient() {
+            const patientId = document.getElementById('patientIdInput').value.trim();
+            if (!patientId) {
+                alert('请输入患者ID');
+                return;
+            }
+
+            // 显示加载状态
+            showLoading();
+
+            // 模拟数据加载
+            setTimeout(() => {
+                if (samplePatientLogs[patientId]) {
+                    loadPatientData(patientId);
+                } else {
+                    // 使用默认示例数据
+                    loadPatientData('P001');
+                }
+            }, 300);
+        }
+
+        // 加载患者数据
+        function loadPatientData(patientId) {
+            currentPatientData = samplePatientLogs[patientId] || samplePatientLogs['P001'];
+            currentAnomalies = sampleAnomalies.filter(a => a.patient_id === patientId || patientId === 'P001');
+
+            // 更新统计卡片
+            document.getElementById('totalRecords').textContent = currentPatientData.total_access_count;
+            document.getElementById('totalPatients').textContent = '1';
+            document.getElementById('totalInstitutions').textContent = currentPatientData.institution_count;
+
+            const anomalyCard = document.getElementById('anomalyCard');
+            if (currentAnomalies.length > 0) {
+                anomalyCard.style.display = 'block';
+                document.getElementById('totalAnomalies').textContent = currentAnomalies.length;
+            } else {
+                anomalyCard.style.display = 'none';
+            }
+
+            // 显示患者信息面板
+            document.getElementById('patientPanel').style.display = 'block';
+            document.getElementById('patientInfo').innerHTML = `
+                <div class="info-item">
+                    <span class="info-label">患者ID</span>
+                    <span class="info-value">${currentPatientData.patient_id}</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">总访问次数</span>
+                    <span class="info-value">${currentPatientData.total_access_count}</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">涉及机构数</span>
+                    <span class="info-value">${currentPatientData.institution_count}</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">首次访问</span>
+                    <span class="info-value">${currentPatientData.first_access_time}</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">末次访问</span>
+                    <span class="info-value">${currentPatientData.last_access_time}</span>
+                </div>
+            `;
+
+            // 显示数据面板
+            document.getElementById('dataPanel').style.display = 'block';
+            document.getElementById('noDataPrompt').style.display = 'none';
+
+            // 渲染各个标签页
+            renderTimeline();
+            renderTable();
+            renderAnomalyList();
+
+            hideLoading();
+        }
+
+        // 加载全部数据
+        function loadAllData() {
+            showLoading();
+            setTimeout(() => {
+                document.getElementById('totalRecords').textContent = '500';
+                document.getElementById('totalPatients').textContent = '50';
+                document.getElementById('totalInstitutions').textContent = '10';
+                document.getElementById('anomalyCard').style.display = 'block';
+                document.getElementById('totalAnomalies').textContent = '226';
+
+                document.getElementById('patientPanel').style.display = 'none';
+                document.getElementById('dataPanel').style.display = 'block';
+                document.getElementById('noDataPrompt').style.display = 'none';
+
+                renderTimeline();
+                renderTable();
+                renderAnomalyList();
+
+                hideLoading();
+            }, 300);
+        }
+
+        // 快捷选择患者
+        function selectPatient(patientId) {
+            document.getElementById('patientIdInput').value = patientId;
+            searchPatient();
+        }
+
+        // 切换标签页
+        function switchTab(tabName) {
+            // 更新tab状态
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            event.target.classList.add('active');
+
+            // 更新内容显示
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            document.getElementById(tabName + 'Tab').classList.add('active');
+        }
+
+        // 渲染时间轴
+        function renderTimeline(filter = 'all') {
+            const container = document.getElementById('timelineContainer');
+            let records = sampleRecords;
+
+            if (filter === 'normal') {
+                records = records.filter(r => !r.is_anomaly);
+            } else if (filter === 'anomaly') {
+                records = records.filter(r => r.is_anomaly);
+            }
+
+            container.innerHTML = records.map(record => `
+                <div class="timeline-item ${record.is_anomaly ? 'anomaly' : ''}">
+                    <div class="timeline-time">${record.timestamp}</div>
+                    <div class="timeline-title">
+                        ${record.institution_name}
+                        ${record.is_anomaly ? '<span class="timeline-badge badge-error">异常</span>' : ''}
+                    </div>
+                    <div class="timeline-desc">
+                        <strong>${record.access_type}</strong> - ${record.data_scope}
+                        ${record.related_encounter_id ? `<br>就诊ID: ${record.related_encounter_id}` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 过滤时间轴
+        function filterTimeline() {
+            const filter = document.getElementById('timelineFilter').value;
+            renderTimeline(filter);
+        }
+
+        // 渲染表格
+        function renderTable() {
+            const tbody = document.getElementById('dataTableBody');
+            tbody.innerHTML = sampleRecords.map(record => `
+                <tr class="${record.is_anomaly ? 'anomaly-row' : ''}">
+                    <td>${record.timestamp}</td>
+                    <td>${record.institution_name}</td>
+                    <td>${record.access_type}</td>
+                    <td>${record.data_scope}</td>
+                    <td>${record.related_encounter_id || '-'}</td>
+                    <td>${record.is_anomaly ? '<span class="timeline-badge badge-error">异常</span>' : '<span class="timeline-badge badge-normal">正常</span>'}</td>
+                </tr>
+            `).join('');
+        }
+
+        // 渲染异常列表
+        function renderAnomalyList(filter = 'all') {
+            const container = document.getElementById('anomalyList');
+            let anomalies = currentAnomalies;
+
+            if (filter === 'late_night') {
+                anomalies = anomalies.filter(a => a.rule_name.includes('深夜'));
+            } else if (filter === 'high_freq') {
+                anomalies = anomalies.filter(a => a.rule_name.includes('高频'));
+            }
+
+            container.innerHTML = anomalies.map(anomaly => `
+                <div class="timeline-item anomaly">
+                    <div class="timeline-time">${anomaly.timestamp}</div>
+                    <div class="timeline-title">
+                        ${anomaly.rule_name}
+                        <span class="timeline-badge badge-warning">${anomaly.severity}</span>
+                    </div>
+                    <div class="timeline-desc">
+                        患者: ${anomaly.patient_id}<br>
+                        机构: ${anomaly.institution_name}<br>
+                        描述: ${anomaly.description}
+                    </div>
+                </div>
+            `).join('');
+
+            if (anomalies.length === 0) {
+                container.innerHTML = '<div class="no-data"><p>未检测到异常记录</p></div>';
+            }
+        }
+
+        // 过滤异常
+        function filterAnomaly() {
+            const filter = document.getElementById('anomalyFilter').value;
+            renderAnomalyList(filter);
+        }
+
+        // 显示/隐藏加载状态
+        function showLoading() {
+            document.getElementById('loadingIndicator').style.display = 'flex';
+            document.getElementById('dataPanel').style.display = 'none';
+            document.getElementById('noDataPrompt').style.display = 'none';
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingIndicator').style.display = 'none';
+        }
+
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>

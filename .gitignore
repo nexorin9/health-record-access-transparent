@@ -1,0 +1,53 @@
+# Environment and virtual environments
+.env
+venv/
+.venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+
+# Testing
+.pytest_cache/
+.coverage
+coverage/
+htmlcov/
+
+# Logs
+logs/
+*.log
+
+# Data (keep README.md but not CSV data)
+data/*.csv
+data/*.json
+
+# Temporary files
+*.tmp
+*.temp
+tmp/
+temp/
+
+# Build
+dist/
+build/
+*.egg
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific
+score.json
+progress.txt
+*.bak

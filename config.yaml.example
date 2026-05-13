@@ -1,0 +1,40 @@
+# 健康档案读取透明化工具 - 配置文件
+# 将此文件复制为 config.yaml 并修改相应配置
+
+# 异常检测规则配置
+anomaly_detection:
+  # 深夜时间段（小时）：start=23, end=6 表示 23:00-06:00
+  late_night:
+    start: 23
+    end: 6
+
+  # 高频访问阈值（单患者单日访问次数）
+  high_frequency_threshold: 10
+
+  # 敏感科室列表（用于跨法人检测）
+  sensitive_departments:
+    - 精神科
+    - 心理科
+    - 传染病科
+    - 性病科
+    - 艾滋病科
+
+  # 是否启用跨法人检测
+  cross_region_check_enabled: true
+
+# 数据路径配置
+data:
+  # 默认数据目录
+  path: src/data
+
+# 导出设置
+export:
+  # 默认导出目录
+  default_output_dir: ./exports
+
+  # HTML模板路径
+  html_template_path: templates/access_dashboard.html
+
+# 日志配置
+logging:
+  level: INFO

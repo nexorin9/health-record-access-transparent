@@ -1,0 +1,33 @@
+# 敏感科室跨法人检测规则
+# 检测敏感科室（如精神科）的健康卡跨法人访问
+
+rule_type: sensitive_department_cross_region
+name: 敏感科室跨法人检测
+description: 检测敏感科室的跨法人访问行为
+
+enabled: true
+
+parameters:
+  # 敏感科室列表
+  sensitive_departments:
+    - 精神科
+    - 心理科
+    - 传染病科
+    - 性病科
+    - 艾滋病科
+
+  # 是否启用跨法人检测（需要机构信息包含region字段）
+  check_cross_region: true
+
+severity: warn
+
+# 触发条件：访问敏感科室且跨法人
+condition:
+  type: sensitive_department
+  field: data_scope
+  departments: ["精神科", "心理科", "传染病科", "性病科", "艾滋病科"]
+
+message_template: "敏感科室访问: {department} at {institution}"
+
+# 标注为需要人工复核
+require_review: true

@@ -1,0 +1,26 @@
+# 高频访问检测规则
+# 检测单患者单日访问次数超过阈值的异常行为
+
+rule_type: high_frequency
+name: 高频访问检测
+description: 检测单患者单日访问次数异常
+
+enabled: true
+
+parameters:
+  # 单日访问次数阈值
+  daily_threshold: 10
+
+severity: warn
+
+# 触发条件：单患者单日访问次数超过阈值
+condition:
+  type: frequency
+  field: patient_id
+  period: day
+  threshold: 10
+
+message_template: "高频访问: 当日第 {count} 次访问"
+
+# 标注为需要人工复核
+require_review: false

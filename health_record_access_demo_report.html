@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>健康档案读取透明化报告</title>
+    <style>
+        :root {
+            --primary-blue: #1a3a5c;
+            --secondary-blue: #2c5282;
+            --light-blue: #e6f0f7;
+            --accent-blue: #3182ce;
+            --text-dark: #1a202c;
+            --text-gray: #4a5568;
+            --border-color: #cbd5e0;
+            --success-green: #38a169;
+            --warning-yellow: #d69e2e;
+            --error-red: #e53e3e;
+            --bg-white: #ffffff;
+            --bg-gray: #f7fafc;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-gray);
+            color: var(--text-dark);
+            line-height: 1.6;
+        }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header {
+            background: linear-gradient(135deg, var(--primary-blue) 0%, var(--secondary-blue) 100%);
+            color: white; padding: 30px 20px;
+            border-radius: 8px; margin-bottom: 24px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .header h1 { font-size: 28px; margin-bottom: 8px; }
+        .header p { opacity: 0.9; font-size: 14px; }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px; margin-bottom: 24px;
+        }
+        .stat-card {
+            background: var(--bg-white);
+            border-radius: 8px; padding: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            border-left: 4px solid var(--accent-blue);
+        }
+        .stat-card.warning { border-left-color: var(--warning-yellow); }
+        .stat-card.error { border-left-color: var(--error-red); }
+        .stat-label { font-size: 12px; color: var(--text-gray); text-transform: uppercase; margin-bottom: 4px; }
+        .stat-value { font-size: 28px; font-weight: bold; }
+        .panel {
+            background: var(--bg-white);
+            border-radius: 8px; margin-bottom: 24px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05); overflow: hidden;
+        }
+        .panel-header {
+            background-color: var(--light-blue);
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .panel-title { font-size: 16px; font-weight: 600; color: var(--primary-blue); }
+        .panel-body { padding: 20px; }
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th {
+            background-color: var(--light-blue);
+            color: var(--primary-blue);
+            font-weight: 600;
+            text-align: left;
+            padding: 12px 16px;
+            font-size: 13px;
+            border-bottom: 2px solid var(--border-color);
+        }
+        .data-table td { padding: 12px 16px; border-bottom: 1px solid var(--border-color); font-size: 13px; }
+        .data-table tr:hover { background-color: var(--bg-gray); }
+        .anomaly-row { background-color: #fff5f5; }
+        .timeline-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            font-size: 11px;
+            border-radius: 10px;
+        }
+        .badge-normal { background-color: var(--light-blue); color: var(--secondary-blue); }
+        .badge-warning { background-color: #fef3c7; color: #92400e; }
+        .badge-error { background-color: #fed7d7; color: #c53030; }
+        .tabs { display: flex; border-bottom: 2px solid var(--border-color); margin-bottom: 20px; }
+        .tab { padding: 12px 24px; font-size: 14px; color: var(--text-gray); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; }
+        .tab:hover { color: var(--accent-blue); }
+        .tab.active { color: var(--accent-blue); border-bottom-color: var(--accent-blue); font-weight: 600; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .timeline { position: relative; padding-left: 30px; }
+        .timeline::before { content: ''; position: absolute; left: 10px; top: 0; bottom: 0; width: 2px; background-color: var(--border-color); }
+        .timeline-item { position: relative; margin-bottom: 20px; padding: 16px; background-color: var(--bg-gray); border-radius: 8px; border: 1px solid var(--border-color); }
+        .timeline-item::before { content: ''; position: absolute; left: -24px; top: 20px; width: 12px; height: 12px; border-radius: 50%; background-color: var(--accent-blue); border: 2px solid var(--bg-white); }
+        .timeline-item.anomaly { border-color: var(--error-red); background-color: #fff5f5; }
+        .timeline-item.anomaly::before { background-color: var(--error-red); }
+        .timeline-time { font-size: 12px; color: var(--text-gray); margin-bottom: 4px; }
+        .timeline-title { font-size: 14px; font-weight: 600; color: var(--text-dark); margin-bottom: 4px; }
+        .timeline-desc { font-size: 13px; color: var(--text-gray); }
+        .footer { text-align: center; padding: 20px; color: var(--text-gray); font-size: 12px; }
+        @media (max-width: 768px) {
+            .container { padding: 12px; }
+            .header h1 { font-size: 22px; }
+            .stats-grid { grid-template-columns: 1fr 1fr; }
+            .data-table { font-size: 12px; }
+            .data-table th, .data-table td { padding: 8px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>健康档案读取透明化报告</h1>
+            <p>生成时间: 2026-05-05 21:48:33</p>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">总访问记录</div>
+                <div class="stat-value">500</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">涉及患者</div>
+                <div class="stat-value">50</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">涉及机构</div>
+                <div class="stat-value">10</div>
+            </div>
+            <div class="stat-card warning">
+                <div class="stat-label">异常记录</div>
+                <div class="stat-value">226</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                <span class="panel-title">患者访问排名 (Top 10)</span>
+            </div>
+            <div class="panel-body">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>患者ID</th>
+                            <th>访问次数</th>
+                            <th>涉及机构</th>
+                            <th>首次访问</th>
+                            <th>末次访问</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        
+            <tr>
+                <td>P025</td>
+                <td>41</td>
+                <td>7</td>
+                <td>2024-01-03</td>
+                <td>2024-11-29</td>
+            </tr>
+        
+            <tr>
+                <td>P033</td>
+                <td>32</td>
+                <td>6</td>
+                <td>2024-01-16</td>
+                <td>2024-11-26</td>
+            </tr>
+        
+            <tr>
+                <td>P013</td>
+                <td>28</td>
+                <td>6</td>
+                <td>2024-01-26</td>
+                <td>2024-09-30</td>
+            </tr>
+        
+            <tr>
+                <td>P016</td>
+                <td>27</td>
+                <td>6</td>
+                <td>2024-01-11</td>
+                <td>2024-10-22</td>
+            </tr>
+        
+            <tr>
+                <td>P017</td>
+                <td>24</td>
+                <td>3</td>
+                <td>2024-02-14</td>
+                <td>2024-09-03</td>
+            </tr>
+        
+            <tr>
+                <td>P038</td>
+                <td>12</td>
+                <td>7</td>
+                <td>2024-01-05</td>
+                <td>2024-11-11</td>
+            </tr>
+        
+            <tr>
+                <td>P026</td>
+                <td>12</td>
+                <td>8</td>
+                <td>2024-01-15</td>
+                <td>2024-10-22</td>
+            </tr>
+        
+            <tr>
+                <td>P020</td>
+                <td>12</td>
+                <td>9</td>
+                <td>2024-02-20</td>
+                <td>2024-10-17</td>
+            </tr>
+        
+            <tr>
+                <td>P050</td>
+                <td>12</td>
+                <td>8</td>
+                <td>2024-03-25</td>
+                <td>2024-10-29</td>
+            </tr>
+        
+            <tr>
+                <td>P040</td>
+                <td>11</td>
+                <td>8</td>
+                <td>2024-01-11</td>
+                <td>2024-10-27</td>
+            </tr>
+        
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                <span class="panel-title">机构访问排名 (Top 10)</span>
+            </div>
+            <div class="panel-body">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>机构名称</th>
+                            <th>访问次数</th>
+                            <th>患者人数</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        
+            <tr>
+                <td>天河区员村社区卫生服务中心</td>
+                <td>71</td>
+                <td>30</td>
+            </tr>
+        
+            <tr>
+                <td>上海市精神卫生中心</td>
+                <td>68</td>
+                <td>29</td>
+            </tr>
+        
+            <tr>
+                <td>徐汇区华泾社区卫生服务站</td>
+                <td>66</td>
+                <td>33</td>
+            </tr>
+        
+            <tr>
+                <td>北京协和医院</td>
+                <td>54</td>
+                <td>25</td>
+            </tr>
+        
+            <tr>
+                <td>西湖区文新街道社区卫生服务中心</td>
+                <td>50</td>
+                <td>25</td>
+            </tr>
+        
+            <tr>
+                <td>武侯区玉林社区卫生服务中心</td>
+                <td>47</td>
+                <td>33</td>
+            </tr>
+        
+            <tr>
+                <td>北京安定医院</td>
+                <td>43</td>
+                <td>28</td>
+            </tr>
+        
+            <tr>
+                <td>朝阳区社区卫生服务中心</td>
+                <td>37</td>
+                <td>25</td>
+            </tr>
+        
+            <tr>
+                <td>广州医科大学附属第一医院</td>
+                <td>33</td>
+                <td>23</td>
+            </tr>
+        
+            <tr>
+                <td>复旦大学附属中山医院</td>
+                <td>31</td>
+                <td>22</td>
+            </tr>
+        
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                <span class="panel-title">异常检测报告</span>
+            </div>
+            <div class="tab-content active" id="anomalyTab">
+                <div class="panel-body">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>规则</th>
+                                <th>患者</th>
+                                <th>机构</th>
+                                <th>严重程度</th>
+                                <th>描述</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            
+            <tr class="anomaly-row">
+                <td>2024-01-11 01:31</td>
+                <td>深夜访问检测</td>
+                <td>P016</td>
+                <td>复旦大学附属中山医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 01:31</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-11 04:42</td>
+                <td>深夜访问检测</td>
+                <td>P040</td>
+                <td>北京安定医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 04:42</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-15 05:19</td>
+                <td>深夜访问检测</td>
+                <td>P031</td>
+                <td>徐汇区华泾社区卫生服务站</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 05:19</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-16 04:49</td>
+                <td>深夜访问检测</td>
+                <td>P033</td>
+                <td>广州医科大学附属第一医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 04:49</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-16 23:57</td>
+                <td>深夜访问检测</td>
+                <td>P022</td>
+                <td>上海市精神卫生中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 23:57</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-17 05:52</td>
+                <td>深夜访问检测</td>
+                <td>P028</td>
+                <td>广州医科大学附属第一医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 05:52</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-17 23:14</td>
+                <td>深夜访问检测</td>
+                <td>P011</td>
+                <td>武侯区玉林社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 23:14</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-21 05:28</td>
+                <td>深夜访问检测</td>
+                <td>P048</td>
+                <td>北京安定医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 05:28</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-22 04:13</td>
+                <td>深夜访问检测</td>
+                <td>P018</td>
+                <td>北京协和医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 04:13</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-25 04:21</td>
+                <td>深夜访问检测</td>
+                <td>P030</td>
+                <td>西湖区文新街道社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 04:21</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-26 01:19</td>
+                <td>深夜访问检测</td>
+                <td>P013</td>
+                <td>西湖区文新街道社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 01:19</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-26 01:32</td>
+                <td>深夜访问检测</td>
+                <td>P013</td>
+                <td>西湖区文新街道社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 01:32</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-26 01:34</td>
+                <td>深夜访问检测</td>
+                <td>P013</td>
+                <td>西湖区文新街道社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 01:34</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-26 04:49</td>
+                <td>深夜访问检测</td>
+                <td>P013</td>
+                <td>西湖区文新街道社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 04:49</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-26 05:02</td>
+                <td>深夜访问检测</td>
+                <td>P013</td>
+                <td>西湖区文新街道社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 05:02</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-26 05:36</td>
+                <td>深夜访问检测</td>
+                <td>P013</td>
+                <td>西湖区文新街道社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 05:36</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-01-27 02:39</td>
+                <td>深夜访问检测</td>
+                <td>P003</td>
+                <td>广州医科大学附属第一医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 02:39</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-02-03 01:56</td>
+                <td>深夜访问检测</td>
+                <td>P037</td>
+                <td>徐汇区华泾社区卫生服务站</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 01:56</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-02-04 02:16</td>
+                <td>深夜访问检测</td>
+                <td>P046</td>
+                <td>武侯区玉林社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 02:16</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-02-05 00:06</td>
+                <td>深夜访问检测</td>
+                <td>P047</td>
+                <td>广州医科大学附属第一医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 00:06</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-02-06 03:19</td>
+                <td>深夜访问检测</td>
+                <td>P029</td>
+                <td>北京协和医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 03:19</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-02-09 00:58</td>
+                <td>深夜访问检测</td>
+                <td>P039</td>
+                <td>徐汇区华泾社区卫生服务站</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 00:58</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-02-17 03:46</td>
+                <td>深夜访问检测</td>
+                <td>P045</td>
+                <td>武侯区玉林社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 03:46</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-02-19 23:13</td>
+                <td>深夜访问检测</td>
+                <td>P040</td>
+                <td>复旦大学附属中山医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 23:13</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-02-20 01:54</td>
+                <td>深夜访问检测</td>
+                <td>P020</td>
+                <td>西湖区文新街道社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 01:54</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-02-25 02:22</td>
+                <td>深夜访问检测</td>
+                <td>P026</td>
+                <td>复旦大学附属中山医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 02:22</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-02-29 04:18</td>
+                <td>深夜访问检测</td>
+                <td>P002</td>
+                <td>上海市精神卫生中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 04:18</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-01 02:48</td>
+                <td>深夜访问检测</td>
+                <td>P043</td>
+                <td>武侯区玉林社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 02:48</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-08 23:45</td>
+                <td>深夜访问检测</td>
+                <td>P012</td>
+                <td>广州医科大学附属第一医院</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>深夜访问: 23:45</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 07:14</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 07:27</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 07:30</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 07:46</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 08:48</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 09:01</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 09:06</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 09:12</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 09:13</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 10:26</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 10:35</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 10:39</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 10:45</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 11:05</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 11:38</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 11:57</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 12:04</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 12:24</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 12:33</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 12:33</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+            <tr class="anomaly-row">
+                <td>2024-03-20 13:12</td>
+                <td>高频访问检测</td>
+                <td>P025</td>
+                <td>天河区员村社区卫生服务中心</td>
+                <td><span class="timeline-badge badge-warning">warn</span></td>
+                <td>高频访问: 当日第30次访问</td>
+            </tr>
+        
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>健康档案读取透明化工具 - 报告生成</p>
+        </div>
+    </div>
+
+    <!-- 内嵌数据用于JavaScript交互 -->
+    <script type="application/json" id="report-data">{"patient_logs": {"P025": {"patient_id": "P025", "total_access_count": 41, "institution_count": 7, "first_access_time": "2024-01-03 06:57:19", "last_access_time": "2024-11-29 10:40:08", "data_scope_distribution": {"超声报告": 5, "影像报告": 4, "病历首页": 4, "病理报告": 3, "检验报告": 2, "诊断证明": 5, "基因检测": 3, "心电图": 1, "处方": 3, "出院小结": 3, "门诊病历": 2, "体检报告": 5, "手术记录": 1}}, "P038": {"patient_id": "P038", "total_access_count": 12, "institution_count": 7, "first_access_time": "2024-01-05 10:35:19", "last_access_time": "2024-11-11 18:12:10", "data_scope_distribution": {"影像报告": 1, "体检报告": 1, "住院病历": 2, "门诊病历": 1, "基因检测": 3, "出院小结": 1, "心电图": 1, "处方": 1, "病历首页": 1}}, "P039": {"patient_id": "P039", "total_access_count": 8, "institution_count": 7, "first_access_time": "2024-01-07 09:11:18", "last_access_time": "2024-11-05 05:22:31", "data_scope_distribution": {"出院小结": 1, "基因检测": 2, "影像报告": 1, "处方": 2, "手术记录": 2}}, "P001": {"patient_id": "P001", "total_access_count": 4, "institution_count": 3, "first_access_time": "2024-01-08 09:07:44", "last_access_time": "2024-10-17 02:40:34", "data_scope_distribution": {"影像报告": 1, "检验报告": 1, "手术记录": 1, "心电图": 1}}, "P016": {"patient_id": "P016", "total_access_count": 27, "institution_count": 6, "first_access_time": "2024-01-11 01:31:47", "last_access_time": "2024-10-22 17:53:11", "data_scope_distribution": {"体检报告": 3, "病历首页": 3, "诊断证明": 5, "住院病历": 1, "影像报告": 3, "病理报告": 4, "心电图": 1, "手术记录": 1, "出院小结": 2, "超声报告": 2, "门诊病历": 1, "基因检测": 1}}, "P040": {"patient_id": "P040", "total_access_count": 11, "institution_count": 8, "first_access_time": "2024-01-11 04:42:12", "last_access_time": "2024-10-27 20:10:53", "data_scope_distribution": {"手术记录": 2, "门诊病历": 3, "影像报告": 1, "出院小结": 1, "心电图": 1, "超声报告": 1, "基因检测": 1, "处方": 1}}, "P010": {"patient_id": "P010", "total_access_count": 10, "institution_count": 7, "first_access_time": "2024-01-13 06:15:30", "last_access_time": "2024-11-30 13:37:22", "data_scope_distribution": {"手术记录": 3, "检验报告": 1, "影像报告": 1, "病历首页": 2, "病理报告": 1, "住院病历": 1, "体检报告": 1}}, "P031": {"patient_id": "P031", "total_access_count": 10, "institution_count": 6, "first_access_time": "2024-01-15 05:19:49", "last_access_time": "2024-11-07 11:08:06", "data_scope_distribution": {"病理报告": 1, "超声报告": 2, "住院病历": 1, "出院小结": 2, "处方": 1, "基因检测": 1, "影像报告": 1, "体检报告": 1}}, "P026": {"patient_id": "P026", "total_access_count": 12, "institution_count": 8, "first_access_time": "2024-01-15 06:02:31", "last_access_time": "2024-10-22 09:54:41", "data_scope_distribution": {"处方": 1, "病历首页": 2, "心电图": 2, "体检报告": 2, "诊断证明": 1, "门诊病历": 2, "检验报告": 1, "超声报告": 1}}, "P048": {"patient_id": "P048", "total_access_count": 7, "institution_count": 4, "first_access_time": "2024-01-15 15:49:55", "last_access_time": "2024-11-03 02:29:19", "data_scope_distribution": {"出院小结": 1, "超声报告": 1, "病历首页": 1, "体检报告": 1, "病理报告": 1, "住院病历": 1, "影像报告": 1}}, "P033": {"patient_id": "P033", "total_access_count": 32, "institution_count": 6, "first_access_time": "2024-01-16 04:49:51", "last_access_time": "2024-11-26 15:05:15", "data_scope_distribution": {"检验报告": 2, "心电图": 3, "处方": 2, "门诊病历": 5, "超声报告": 2, "出院小结": 3, "基因检测": 2, "诊断证明": 2, "手术记录": 1, "影像报告": 1, "病历首页": 2, "体检报告": 3, "病理报告": 2, "住院病历": 2}}, "P022": {"patient_id": "P022", "total_access_count": 5, "institution_count": 5, "first_access_time": "2024-01-16 23:57:31", "last_access_time": "2024-12-05 12:02:41", "data_scope_distribution": {"基因检测": 2, "检验报告": 1, "体检报告": 1, "心电图": 1}}, "P028": {"patient_id": "P028", "total_access_count": 7, "institution_count": 4, "first_access_time": "2024-01-17 05:52:23", "last_access_time": "2024-10-11 23:28:04", "data_scope_distribution": {"影像报告": 1, "诊断证明": 2, "超声报告": 1, "住院病历": 1, "手术记录": 1, "基因检测": 1}}, "P011": {"patient_id": "P011", "total_access_count": 10, "institution_count": 5, "first_access_time": "2024-01-17 23:14:34", "last_access_time": "2024-11-07 04:16:38", "data_scope_distribution": {"心电图": 1, "基因检测": 2, "诊断证明": 1, "体检报告": 3, "处方": 1, "影像报告": 1, "手术记录": 1}}, "P018": {"patient_id": "P018", "total_access_count": 9, "institution_count": 8, "first_access_time": "2024-01-22 04:13:09", "last_access_time": "2024-11-26 18:32:31", "data_scope_distribution": {"诊断证明": 1, "病理报告": 1, "基因检测": 1, "检验报告": 3, "处方": 1, "影像报告": 1, "心电图": 1}}, "P030": {"patient_id": "P030", "total_access_count": 10, "institution_count": 6, "first_access_time": "2024-01-25 04:21:30", "last_access_time": "2024-12-07 09:34:44", "data_scope_distribution": {"检验报告": 3, "病理报告": 1, "诊断证明": 2, "住院病历": 1, "处方": 1, "超声报告": 1, "影像报告": 1}}, "P046": {"patient_id": "P046", "total_access_count": 8, "institution_count": 6, "first_access_time": "2024-01-25 22:39:22", "last_access_time": "2024-11-26 13:26:33", "data_scope_distribution": {"心电图": 2, "病理报告": 2, "诊断证明": 1, "手术记录": 1, "住院病历": 1, "门诊病历": 1}}, "P013": {"patient_id": "P013", "total_access_count": 28, "institution_count": 6, "first_access_time": "2024-01-26 01:19:00", "last_access_time": "2024-09-30 23:52:00", "data_scope_distribution": {"住院病历": 1, "影像报告": 2, "检验报告": 4, "出院小结": 2, "心电图": 4, "超声报告": 4, "基因检测": 1, "体检报告": 2, "诊断证明": 1, "门诊病历": 1, "手术记录": 4, "病理报告": 2}}, "P041": {"patient_id": "P041", "total_access_count": 6, "institution_count": 4, "first_access_time": "2024-01-26 14:20:34", "last_access_time": "2024-11-11 03:42:23", "data_scope_distribution": {"超声报告": 1, "基因检测": 1, "处方": 1, "影像报告": 2, "住院病历": 1}}, "P003": {"patient_id": "P003", "total_access_count": 10, "institution_count": 7, "first_access_time": "2024-01-27 02:39:37", "last_access_time": "2024-11-05 04:35:41", "data_scope_distribution": {"检验报告": 1, "病历首页": 2, "处方": 3, "出院小结": 1, "手术记录": 1, "门诊病历": 1, "超声报告": 1}}, "P034": {"patient_id": "P034", "total_access_count": 6, "institution_count": 4, "first_access_time": "2024-01-27 06:49:01", "last_access_time": "2024-10-25 17:07:59", "data_scope_distribution": {"诊断证明": 1, "手术记录": 1, "基因检测": 1, "住院病历": 1, "门诊病历": 1, "心电图": 1}}, "P037": {"patient_id": "P037", "total_access_count": 6, "institution_count": 5, "first_access_time": "2024-01-27 15:29:34", "last_access_time": "2024-11-09 11:50:54", "data_scope_distribution": {"基因检测": 2, "检验报告": 1, "住院病历": 1, "病理报告": 1, "心电图": 1}}, "P032": {"patient_id": "P032", "total_access_count": 1, "institution_count": 1, "first_access_time": "2024-01-29 12:58:59", "last_access_time": "2024-01-29 12:58:59", "data_scope_distribution": {"门诊病历": 1}}, "P024": {"patient_id": "P024", "total_access_count": 11, "institution_count": 8, "first_access_time": "2024-01-30 19:11:05", "last_access_time": "2024-10-20 18:33:40", "data_scope_distribution": {"出院小结": 1, "检验报告": 1, "门诊病历": 2, "病历首页": 3, "影像报告": 1, "超声报告": 1, "处方": 2}}, "P047": {"patient_id": "P047", "total_access_count": 5, "institution_count": 5, "first_access_time": "2024-02-05 00:06:14", "last_access_time": "2024-11-24 10:54:35", "data_scope_distribution": {"影像报告": 1, "病理报告": 2, "手术记录": 1, "心电图": 1}}, "P029": {"patient_id": "P029", "total_access_count": 8, "institution_count": 6, "first_access_time": "2024-02-06 03:19:12", "last_access_time": "2024-11-10 22:45:30", "data_scope_distribution": {"影像报告": 1, "病理报告": 1, "处方": 2, "体检报告": 1, "出院小结": 1, "检验报告": 1, "基因检测": 1}}, "P043": {"patient_id": "P043", "total_access_count": 10, "institution_count": 7, "first_access_time": "2024-02-06 07:02:41", "last_access_time": "2024-10-02 13:23:48", "data_scope_distribution": {"出院小结": 3, "检验报告": 1, "住院病历": 1, "处方": 1, "病历首页": 1, "心电图": 1, "诊断证明": 1, "门诊病历": 1}}, "P006": {"patient_id": "P006", "total_access_count": 11, "institution_count": 6, "first_access_time": "2024-02-07 12:02:44", "last_access_time": "2024-11-23 23:09:53", "data_scope_distribution": {"体检报告": 1, "检验报告": 1, "心电图": 1, "病历首页": 1, "出院小结": 1, "影像报告": 2, "基因检测": 1, "处方": 1, "门诊病历": 2}}, "P045": {"patient_id": "P045", "total_access_count": 4, "institution_count": 3, "first_access_time": "2024-02-09 13:47:20", "last_access_time": "2024-09-09 03:21:00", "data_scope_distribution": {"体检报告": 1, "病历首页": 1, "诊断证明": 1, "心电图": 1}}, "P017": {"patient_id": "P017", "total_access_count": 24, "institution_count": 3, "first_access_time": "2024-02-14 07:22:09", "last_access_time": "2024-09-03 15:09:39", "data_scope_distribution": {"基因检测": 2, "心电图": 3, "体检报告": 3, "手术记录": 1, "影像报告": 3, "出院小结": 2, "处方": 4, "超声报告": 2, "病历首页": 1, "住院病历": 1, "门诊病历": 1, "诊断证明": 1}}, "P020": {"patient_id": "P020", "total_access_count": 12, "institution_count": 9, "first_access_time": "2024-02-20 01:54:59", "last_access_time": "2024-10-17 20:47:30", "data_scope_distribution": {"手术记录": 1, "门诊病历": 2, "病历首页": 3, "处方": 2, "出院小结": 1, "基因检测": 2, "体检报告": 1}}, "P012": {"patient_id": "P012", "total_access_count": 9, "institution_count": 6, "first_access_time": "2024-02-21 07:49:06", "last_access_time": "2024-11-28 11:51:49", "data_scope_distribution": {"病理报告": 3, "门诊病历": 1, "超声报告": 2, "病历首页": 1, "检验报告": 1, "出院小结": 1}}, "P002": {"patient_id": "P002", "total_access_count": 6, "institution_count": 6, "first_access_time": "2024-02-29 04:18:23", "last_access_time": "2024-11-01 13:27:25", "data_scope_distribution": {"检验报告": 1, "体检报告": 1, "病历首页": 2, "超声报告": 2}}, "P008": {"patient_id": "P008", "total_access_count": 6, "institution_count": 4, "first_access_time": "2024-02-29 10:12:27", "last_access_time": "2024-10-23 00:07:19", "data_scope_distribution": {"影像报告": 1, "处方": 1, "基因检测": 1, "门诊病历": 1, "检验报告": 1, "体检报告": 1}}, "P019": {"patient_id": "P019", "total_access_count": 4, "institution_count": 4, "first_access_time": "2024-03-02 08:26:22", "last_access_time": "2024-10-17 00:22:01", "data_scope_distribution": {"门诊病历": 2, "出院小结": 1, "诊断证明": 1}}, "P049": {"patient_id": "P049", "total_access_count": 5, "institution_count": 3, "first_access_time": "2024-03-05 14:07:54", "last_access_time": "2024-09-25 04:56:44", "data_scope_distribution": {"心电图": 1, "基因检测": 1, "住院病历": 1, "检验报告": 1, "处方": 1}}, "P021": {"patient_id": "P021", "total_access_count": 9, "institution_count": 6, "first_access_time": "2024-03-08 16:05:32", "last_access_time": "2024-10-27 00:40:06", "data_scope_distribution": {"影像报告": 1, "出院小结": 1, "诊断证明": 2, "门诊病历": 1, "心电图": 3, "病理报告": 1}}, "P027": {"patient_id": "P027", "total_access_count": 9, "institution_count": 6, "first_access_time": "2024-03-10 15:45:45", "last_access_time": "2024-12-02 01:15:01", "data_scope_distribution": {"体检报告": 3, "诊断证明": 1, "检验报告": 1, "病历首页": 1, "手术记录": 1, "处方": 1, "住院病历": 1}}, "P023": {"patient_id": "P023", "total_access_count": 10, "institution_count": 6, "first_access_time": "2024-03-11 10:49:20", "last_access_time": "2024-12-02 05:49:29", "data_scope_distribution": {"基因检测": 1, "门诊病历": 1, "病历首页": 1, "影像报告": 2, "手术记录": 1, "检验报告": 1, "出院小结": 2, "病理报告": 1}}, "P009": {"patient_id": "P009", "total_access_count": 8, "institution_count": 7, "first_access_time": "2024-03-11 13:50:14", "last_access_time": "2024-11-02 22:48:39", "data_scope_distribution": {"病历首页": 1, "检验报告": 1, "病理报告": 1, "心电图": 1, "住院病历": 1, "超声报告": 1, "门诊病历": 1, "处方": 1}}, "P036": {"patient_id": "P036", "total_access_count": 6, "institution_count": 5, "first_access_time": "2024-03-15 12:04:45", "last_access_time": "2024-10-20 04:47:07", "data_scope_distribution": {"心电图": 2, "基因检测": 1, "病历首页": 1, "诊断证明": 1, "住院病历": 1}}, "P050": {"patient_id": "P050", "total_access_count": 12, "institution_count": 8, "first_access_time": "2024-03-25 23:44:50", "last_access_time": "2024-10-29 04:38:30", "data_scope_distribution": {"住院病历": 1, "出院小结": 2, "心电图": 2, "检验报告": 2, "病理报告": 1, "影像报告": 2, "病历首页": 2}}, "P015": {"patient_id": "P015", "total_access_count": 5, "institution_count": 5, "first_access_time": "2024-03-26 05:09:28", "last_access_time": "2024-10-29 13:54:17", "data_scope_distribution": {"影像报告": 3, "基因检测": 1, "住院病历": 1}}, "P005": {"patient_id": "P005", "total_access_count": 8, "institution_count": 5, "first_access_time": "2024-04-01 01:38:18", "last_access_time": "2024-11-30 16:13:33", "data_scope_distribution": {"影像报告": 2, "手术记录": 1, "诊断证明": 1, "出院小结": 1, "病理报告": 2, "体检报告": 1}}, "P014": {"patient_id": "P014", "total_access_count": 4, "institution_count": 4, "first_access_time": "2024-04-02 16:42:51", "last_access_time": "2024-08-01 07:05:53", "data_scope_distribution": {"影像报告": 1, "体检报告": 1, "超声报告": 1, "住院病历": 1}}, "P004": {"patient_id": "P004", "total_access_count": 6, "institution_count": 3, "first_access_time": "2024-04-15 16:10:56", "last_access_time": "2024-12-05 11:21:37", "data_scope_distribution": {"处方": 2, "影像报告": 1, "手术记录": 1, "心电图": 1, "超声报告": 1}}, "P044": {"patient_id": "P044", "total_access_count": 8, "institution_count": 6, "first_access_time": "2024-04-20 23:22:04", "last_access_time": "2024-12-05 02:12:30", "data_scope_distribution": {"诊断证明": 1, "体检报告": 1, "门诊病历": 2, "处方": 1, "心电图": 1, "手术记录": 1, "病理报告": 1}}, "P035": {"patient_id": "P035", "total_access_count": 10, "institution_count": 5, "first_access_time": "2024-05-02 23:29:45", "last_access_time": "2024-11-20 02:59:21", "data_scope_distribution": {"出院小结": 1, "超声报告": 3, "诊断证明": 1, "影像报告": 2, "门诊病历": 1, "手术记录": 1, "住院病历": 1}}, "P042": {"patient_id": "P042", "total_access_count": 7, "institution_count": 4, "first_access_time": "2024-06-26 13:38:30", "last_access_time": "2024-11-19 18:34:57", "data_scope_distribution": {"超声报告": 1, "病历首页": 1, "体检报告": 1, "处方": 2, "基因检测": 1, "病理报告": 1}}, "P007": {"patient_id": "P007", "total_access_count": 3, "institution_count": 3, "first_access_time": "2024-07-02 02:28:58", "last_access_time": "2024-11-24 07:27:04", "data_scope_distribution": {"病历首页": 1, "手术记录": 1, "诊断证明": 1}}}, "institution_stats": {"I008": {"institution_id": "I008", "institution_name": "武侯区玉林社区卫生服务中心", "access_count": 47, "patient_count": 33}, "I010": {"institution_id": "I010", "institution_name": "上海市精神卫生中心", "access_count": 68, "patient_count": 29}, "I009": {"institution_id": "I009", "institution_name": "北京安定医院", "access_count": 43, "patient_count": 28}, "I002": {"institution_id": "I002", "institution_name": "复旦大学附属中山医院", "access_count": 31, "patient_count": 22}, "I004": {"institution_id": "I004", "institution_name": "朝阳区社区卫生服务中心", "access_count": 37, "patient_count": 25}, "I005": {"institution_id": "I005", "institution_name": "徐汇区华泾社区卫生服务站", "access_count": 66, "patient_count": 33}, "I003": {"institution_id": "I003", "institution_name": "广州医科大学附属第一医院", "access_count": 33, "patient_count": 23}, "I001": {"institution_id": "I001", "institution_name": "北京协和医院", "access_count": 54, "patient_count": 25}, "I007": {"institution_id": "I007", "institution_name": "西湖区文新街道社区卫生服务中心", "access_count": 50, "patient_count": 25}, "I006": {"institution_id": "I006", "institution_name": "天河区员村社区卫生服务中心", "access_count": 71, "patient_count": 30}}, "anomaly_results": [{"rule_name": "深夜访问检测", "patient_id": "P016", "institution_name": "复旦大学附属中山医院", "severity": "warn", "description": "深夜访问: 01:31", "timestamp": "2024-01-11 01:31:47"}, {"rule_name": "深夜访问检测", "patient_id": "P040", "institution_name": "北京安定医院", "severity": "warn", "description": "深夜访问: 04:42", "timestamp": "2024-01-11 04:42:12"}, {"rule_name": "深夜访问检测", "patient_id": "P031", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 05:19", "timestamp": "2024-01-15 05:19:49"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 04:49", "timestamp": "2024-01-16 04:49:51"}, {"rule_name": "深夜访问检测", "patient_id": "P022", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 23:57", "timestamp": "2024-01-16 23:57:31"}, {"rule_name": "深夜访问检测", "patient_id": "P028", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 05:52", "timestamp": "2024-01-17 05:52:23"}, {"rule_name": "深夜访问检测", "patient_id": "P011", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:14", "timestamp": "2024-01-17 23:14:34"}, {"rule_name": "深夜访问检测", "patient_id": "P048", "institution_name": "北京安定医院", "severity": "warn", "description": "深夜访问: 05:28", "timestamp": "2024-01-21 05:28:22"}, {"rule_name": "深夜访问检测", "patient_id": "P018", "institution_name": "北京协和医院", "severity": "warn", "description": "深夜访问: 04:13", "timestamp": "2024-01-22 04:13:09"}, {"rule_name": "深夜访问检测", "patient_id": "P030", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:21", "timestamp": "2024-01-25 04:21:30"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:19", "timestamp": "2024-01-26 01:19:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:32", "timestamp": "2024-01-26 01:32:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:34", "timestamp": "2024-01-26 01:34:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:49", "timestamp": "2024-01-26 04:49:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 05:02", "timestamp": "2024-01-26 05:02:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 05:36", "timestamp": "2024-01-26 05:36:00"}, {"rule_name": "深夜访问检测", "patient_id": "P003", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 02:39", "timestamp": "2024-01-27 02:39:37"}, {"rule_name": "深夜访问检测", "patient_id": "P037", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 01:56", "timestamp": "2024-02-03 01:56:36"}, {"rule_name": "深夜访问检测", "patient_id": "P046", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 02:16", "timestamp": "2024-02-04 02:16:08"}, {"rule_name": "深夜访问检测", "patient_id": "P047", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 00:06", "timestamp": "2024-02-05 00:06:14"}, {"rule_name": "深夜访问检测", "patient_id": "P029", "institution_name": "北京协和医院", "severity": "warn", "description": "深夜访问: 03:19", "timestamp": "2024-02-06 03:19:12"}, {"rule_name": "深夜访问检测", "patient_id": "P039", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 00:58", "timestamp": "2024-02-09 00:58:16"}, {"rule_name": "深夜访问检测", "patient_id": "P045", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 03:46", "timestamp": "2024-02-17 03:46:23"}, {"rule_name": "深夜访问检测", "patient_id": "P040", "institution_name": "复旦大学附属中山医院", "severity": "warn", "description": "深夜访问: 23:13", "timestamp": "2024-02-19 23:13:46"}, {"rule_name": "深夜访问检测", "patient_id": "P020", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:54", "timestamp": "2024-02-20 01:54:59"}, {"rule_name": "深夜访问检测", "patient_id": "P026", "institution_name": "复旦大学附属中山医院", "severity": "warn", "description": "深夜访问: 02:22", "timestamp": "2024-02-25 02:22:03"}, {"rule_name": "深夜访问检测", "patient_id": "P002", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 04:18", "timestamp": "2024-02-29 04:18:23"}, {"rule_name": "深夜访问检测", "patient_id": "P043", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 02:48", "timestamp": "2024-03-01 02:48:39"}, {"rule_name": "深夜访问检测", "patient_id": "P012", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 23:45", "timestamp": "2024-03-08 23:45:52"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 07:14:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 07:27:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 07:30:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 07:46:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 08:48:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 09:01:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 09:06:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 09:12:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 09:13:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 10:26:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 10:35:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 10:39:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 10:45:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 11:05:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 11:38:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 11:57:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 12:04:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 12:24:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 12:33:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 12:33:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 13:12:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 13:16:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 13:22:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 13:43:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 13:57:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 14:25:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 14:43:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 16:00:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 16:54:08"}, {"rule_name": "高频访问检测", "patient_id": "P025", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "高频访问: 当日第30次访问", "timestamp": "2024-03-20 18:01:08"}, {"rule_name": "深夜访问检测", "patient_id": "P050", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:44", "timestamp": "2024-03-25 23:44:50"}, {"rule_name": "深夜访问检测", "patient_id": "P015", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 05:09", "timestamp": "2024-03-26 05:09:28"}, {"rule_name": "深夜访问检测", "patient_id": "P021", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 23:17", "timestamp": "2024-03-26 23:17:30"}, {"rule_name": "深夜访问检测", "patient_id": "P006", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:51", "timestamp": "2024-03-28 04:51:10"}, {"rule_name": "深夜访问检测", "patient_id": "P005", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 01:38", "timestamp": "2024-04-01 01:38:18"}, {"rule_name": "深夜访问检测", "patient_id": "P018", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:20", "timestamp": "2024-04-07 23:20:27"}, {"rule_name": "深夜访问检测", "patient_id": "P012", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 02:19", "timestamp": "2024-04-13 02:19:33"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:01", "timestamp": "2024-04-15 23:01:33"}, {"rule_name": "深夜访问检测", "patient_id": "P002", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 03:03", "timestamp": "2024-04-16 03:03:52"}, {"rule_name": "深夜访问检测", "patient_id": "P044", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:22", "timestamp": "2024-04-20 23:22:04"}, {"rule_name": "深夜访问检测", "patient_id": "P024", "institution_name": "北京安定医院", "severity": "warn", "description": "深夜访问: 01:57", "timestamp": "2024-04-22 01:57:46"}, {"rule_name": "深夜访问检测", "patient_id": "P046", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 02:51", "timestamp": "2024-04-23 02:51:06"}, {"rule_name": "深夜访问检测", "patient_id": "P012", "institution_name": "北京安定医院", "severity": "warn", "description": "深夜访问: 02:06", "timestamp": "2024-04-24 02:06:05"}, {"rule_name": "深夜访问检测", "patient_id": "P003", "institution_name": "北京安定医院", "severity": "warn", "description": "深夜访问: 03:23", "timestamp": "2024-04-27 03:23:54"}, {"rule_name": "深夜访问检测", "patient_id": "P043", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 00:44", "timestamp": "2024-04-29 00:44:54"}, {"rule_name": "深夜访问检测", "patient_id": "P011", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "深夜访问: 00:40", "timestamp": "2024-05-01 00:40:14"}, {"rule_name": "深夜访问检测", "patient_id": "P035", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:29", "timestamp": "2024-05-02 23:29:45"}, {"rule_name": "深夜访问检测", "patient_id": "P035", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 00:47", "timestamp": "2024-05-14 00:47:17"}, {"rule_name": "深夜访问检测", "patient_id": "P009", "institution_name": "北京协和医院", "severity": "warn", "description": "深夜访问: 03:03", "timestamp": "2024-05-19 03:03:36"}, {"rule_name": "深夜访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 03:26", "timestamp": "2024-05-20 03:26:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 03:26:27"}, {"rule_name": "深夜访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 04:02", "timestamp": "2024-05-20 04:02:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 04:02:27"}, {"rule_name": "深夜访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 04:45", "timestamp": "2024-05-20 04:45:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 04:45:27"}, {"rule_name": "深夜访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 04:48", "timestamp": "2024-05-20 04:48:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 04:48:27"}, {"rule_name": "深夜访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 04:59", "timestamp": "2024-05-20 04:59:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 04:59:27"}, {"rule_name": "深夜访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 05:05", "timestamp": "2024-05-20 05:05:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 05:05:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 06:16:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 07:06:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 07:32:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 07:56:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 08:35:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 09:04:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 09:32:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 09:49:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 10:16:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 10:18:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 10:31:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 11:15:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 11:52:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 12:04:27"}, {"rule_name": "高频访问检测", "patient_id": "P017", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-05-20 12:24:27"}, {"rule_name": "深夜访问检测", "patient_id": "P005", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 02:18", "timestamp": "2024-05-21 02:18:18"}, {"rule_name": "深夜访问检测", "patient_id": "P027", "institution_name": "北京协和医院", "severity": "warn", "description": "深夜访问: 23:13", "timestamp": "2024-06-02 23:13:07"}, {"rule_name": "深夜访问检测", "patient_id": "P044", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:05", "timestamp": "2024-06-03 01:05:14"}, {"rule_name": "深夜访问检测", "patient_id": "P038", "institution_name": "朝阳区社区卫生服务中心", "severity": "warn", "description": "深夜访问: 02:34", "timestamp": "2024-06-14 02:34:56"}, {"rule_name": "深夜访问检测", "patient_id": "P008", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:05", "timestamp": "2024-06-15 23:05:07"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 01:44", "timestamp": "2024-06-16 01:44:54"}, {"rule_name": "深夜访问检测", "patient_id": "P031", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:28", "timestamp": "2024-06-20 01:28:00"}, {"rule_name": "深夜访问检测", "patient_id": "P028", "institution_name": "北京安定医院", "severity": "warn", "description": "深夜访问: 04:12", "timestamp": "2024-06-22 04:12:57"}, {"rule_name": "深夜访问检测", "patient_id": "P026", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 03:20", "timestamp": "2024-06-25 03:20:15"}, {"rule_name": "深夜访问检测", "patient_id": "P009", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:15", "timestamp": "2024-06-25 04:15:58"}, {"rule_name": "深夜访问检测", "patient_id": "P012", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:21", "timestamp": "2024-06-29 04:21:21"}, {"rule_name": "深夜访问检测", "patient_id": "P021", "institution_name": "朝阳区社区卫生服务中心", "severity": "warn", "description": "深夜访问: 03:50", "timestamp": "2024-06-30 03:50:22"}, {"rule_name": "深夜访问检测", "patient_id": "P029", "institution_name": "复旦大学附属中山医院", "severity": "warn", "description": "深夜访问: 00:34", "timestamp": "2024-07-01 00:34:54"}, {"rule_name": "深夜访问检测", "patient_id": "P007", "institution_name": "朝阳区社区卫生服务中心", "severity": "warn", "description": "深夜访问: 02:28", "timestamp": "2024-07-02 02:28:58"}, {"rule_name": "深夜访问检测", "patient_id": "P029", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:32", "timestamp": "2024-07-07 01:32:51"}, {"rule_name": "深夜访问检测", "patient_id": "P050", "institution_name": "北京安定医院", "severity": "warn", "description": "深夜访问: 04:46", "timestamp": "2024-07-07 04:46:17"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:55", "timestamp": "2024-07-10 23:55:45"}, {"rule_name": "深夜访问检测", "patient_id": "P008", "institution_name": "北京安定医院", "severity": "warn", "description": "深夜访问: 01:05", "timestamp": "2024-07-17 01:05:51"}, {"rule_name": "深夜访问检测", "patient_id": "P021", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 03:43", "timestamp": "2024-07-19 03:43:23"}, {"rule_name": "深夜访问检测", "patient_id": "P006", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 04:21", "timestamp": "2024-07-19 04:21:39"}, {"rule_name": "深夜访问检测", "patient_id": "P021", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:48", "timestamp": "2024-07-23 01:48:07"}, {"rule_name": "深夜访问检测", "patient_id": "P036", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 23:11", "timestamp": "2024-07-23 23:11:13"}, {"rule_name": "深夜访问检测", "patient_id": "P020", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 04:22", "timestamp": "2024-07-26 04:22:32"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 00:18", "timestamp": "2024-08-01 00:18:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 00:27", "timestamp": "2024-08-01 00:27:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 01:49", "timestamp": "2024-08-01 01:49:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 03:16", "timestamp": "2024-08-01 03:16:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 04:03", "timestamp": "2024-08-01 04:03:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 04:03", "timestamp": "2024-08-01 04:03:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 05:13", "timestamp": "2024-08-01 05:13:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 05:51", "timestamp": "2024-08-01 05:51:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 00:11", "timestamp": "2024-08-04 00:11:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 00:48", "timestamp": "2024-08-04 00:48:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 03:05", "timestamp": "2024-08-04 03:05:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 03:28", "timestamp": "2024-08-04 03:28:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 03:43", "timestamp": "2024-08-04 03:43:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 04:08", "timestamp": "2024-08-04 04:08:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 04:08", "timestamp": "2024-08-04 04:08:00"}, {"rule_name": "深夜访问检测", "patient_id": "P044", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 00:29", "timestamp": "2024-08-15 00:29:41"}, {"rule_name": "深夜访问检测", "patient_id": "P044", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 01:00", "timestamp": "2024-08-27 01:00:53"}, {"rule_name": "深夜访问检测", "patient_id": "P001", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 05:37", "timestamp": "2024-08-29 05:37:25"}, {"rule_name": "深夜访问检测", "patient_id": "P044", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 23:41", "timestamp": "2024-08-31 23:41:48"}, {"rule_name": "深夜访问检测", "patient_id": "P038", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 03:20", "timestamp": "2024-09-05 03:20:25"}, {"rule_name": "深夜访问检测", "patient_id": "P027", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 03:49", "timestamp": "2024-09-05 03:49:46"}, {"rule_name": "深夜访问检测", "patient_id": "P019", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:27", "timestamp": "2024-09-06 01:27:53"}, {"rule_name": "深夜访问检测", "patient_id": "P045", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 03:21", "timestamp": "2024-09-09 03:21:00"}, {"rule_name": "深夜访问检测", "patient_id": "P031", "institution_name": "北京安定医院", "severity": "warn", "description": "深夜访问: 00:30", "timestamp": "2024-09-10 00:30:30"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 23:53", "timestamp": "2024-09-15 23:53:32"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 02:44", "timestamp": "2024-09-24 02:44:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 03:03", "timestamp": "2024-09-24 03:03:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 03:19", "timestamp": "2024-09-24 03:19:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:37", "timestamp": "2024-09-24 04:37:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 05:24", "timestamp": "2024-09-24 05:24:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 05:43", "timestamp": "2024-09-24 05:43:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 01:58", "timestamp": "2024-09-25 01:58:21"}, {"rule_name": "深夜访问检测", "patient_id": "P049", "institution_name": "朝阳区社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:56", "timestamp": "2024-09-25 04:56:44"}, {"rule_name": "深夜访问检测", "patient_id": "P050", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 02:44", "timestamp": "2024-09-27 02:44:38"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:02", "timestamp": "2024-09-30 23:02:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:06", "timestamp": "2024-09-30 23:06:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:15", "timestamp": "2024-09-30 23:15:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:17", "timestamp": "2024-09-30 23:17:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:26", "timestamp": "2024-09-30 23:26:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:28", "timestamp": "2024-09-30 23:28:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:29", "timestamp": "2024-09-30 23:29:00"}, {"rule_name": "深夜访问检测", "patient_id": "P013", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:52", "timestamp": "2024-09-30 23:52:00"}, {"rule_name": "深夜访问检测", "patient_id": "P048", "institution_name": "北京协和医院", "severity": "warn", "description": "深夜访问: 02:18", "timestamp": "2024-10-01 02:18:07"}, {"rule_name": "深夜访问检测", "patient_id": "P035", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 05:56", "timestamp": "2024-10-02 05:56:01"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 23:10", "timestamp": "2024-10-02 23:10:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 23:13", "timestamp": "2024-10-02 23:13:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 23:28", "timestamp": "2024-10-02 23:28:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 23:28", "timestamp": "2024-10-02 23:28:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 23:29", "timestamp": "2024-10-02 23:29:00"}, {"rule_name": "深夜访问检测", "patient_id": "P033", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 23:31", "timestamp": "2024-10-02 23:31:00"}, {"rule_name": "深夜访问检测", "patient_id": "P028", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 23:28", "timestamp": "2024-10-11 23:28:04"}, {"rule_name": "深夜访问检测", "patient_id": "P019", "institution_name": "朝阳区社区卫生服务中心", "severity": "warn", "description": "深夜访问: 00:22", "timestamp": "2024-10-17 00:22:01"}, {"rule_name": "深夜访问检测", "patient_id": "P001", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 02:40", "timestamp": "2024-10-17 02:40:34"}, {"rule_name": "深夜访问检测", "patient_id": "P029", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 23:04", "timestamp": "2024-10-18 23:04:03"}, {"rule_name": "深夜访问检测", "patient_id": "P036", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:47", "timestamp": "2024-10-20 04:47:07"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 08:04:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 08:31:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 08:31:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 08:56:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 09:08:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 09:10:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 09:22:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 09:34:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 10:38:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 11:04:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 12:42:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 13:15:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 14:02:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 14:05:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 14:15:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 15:05:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 16:38:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 17:29:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 17:44:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 17:45:11"}, {"rule_name": "高频访问检测", "patient_id": "P016", "institution_name": "北京协和医院", "severity": "warn", "description": "高频访问: 当日第21次访问", "timestamp": "2024-10-22 17:53:11"}, {"rule_name": "深夜访问检测", "patient_id": "P008", "institution_name": "北京安定医院", "severity": "warn", "description": "深夜访问: 00:07", "timestamp": "2024-10-23 00:07:19"}, {"rule_name": "深夜访问检测", "patient_id": "P038", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 04:14", "timestamp": "2024-10-25 04:14:36"}, {"rule_name": "深夜访问检测", "patient_id": "P021", "institution_name": "复旦大学附属中山医院", "severity": "warn", "description": "深夜访问: 00:40", "timestamp": "2024-10-27 00:40:06"}, {"rule_name": "深夜访问检测", "patient_id": "P005", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 01:51", "timestamp": "2024-10-27 01:51:15"}, {"rule_name": "深夜访问检测", "patient_id": "P050", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 04:38", "timestamp": "2024-10-29 04:38:30"}, {"rule_name": "深夜访问检测", "patient_id": "P039", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 02:14", "timestamp": "2024-11-03 02:14:19"}, {"rule_name": "深夜访问检测", "patient_id": "P048", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "深夜访问: 02:29", "timestamp": "2024-11-03 02:29:19"}, {"rule_name": "深夜访问检测", "patient_id": "P003", "institution_name": "天河区员村社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:35", "timestamp": "2024-11-05 04:35:41"}, {"rule_name": "深夜访问检测", "patient_id": "P039", "institution_name": "复旦大学附属中山医院", "severity": "warn", "description": "深夜访问: 05:22", "timestamp": "2024-11-05 05:22:31"}, {"rule_name": "深夜访问检测", "patient_id": "P035", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 02:41", "timestamp": "2024-11-06 02:41:17"}, {"rule_name": "深夜访问检测", "patient_id": "P011", "institution_name": "朝阳区社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:16", "timestamp": "2024-11-07 04:16:38"}, {"rule_name": "深夜访问检测", "patient_id": "P030", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 05:44", "timestamp": "2024-11-07 05:44:38"}, {"rule_name": "深夜访问检测", "patient_id": "P041", "institution_name": "广州医科大学附属第一医院", "severity": "warn", "description": "深夜访问: 03:42", "timestamp": "2024-11-11 03:42:23"}, {"rule_name": "深夜访问检测", "patient_id": "P006", "institution_name": "朝阳区社区卫生服务中心", "severity": "warn", "description": "深夜访问: 04:13", "timestamp": "2024-11-13 04:13:33"}, {"rule_name": "深夜访问检测", "patient_id": "P010", "institution_name": "徐汇区华泾社区卫生服务站", "severity": "warn", "description": "深夜访问: 00:45", "timestamp": "2024-11-17 00:45:39"}, {"rule_name": "深夜访问检测", "patient_id": "P006", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 02:05", "timestamp": "2024-11-18 02:05:04"}, {"rule_name": "深夜访问检测", "patient_id": "P035", "institution_name": "北京协和医院", "severity": "warn", "description": "深夜访问: 02:59", "timestamp": "2024-11-20 02:59:21"}, {"rule_name": "深夜访问检测", "patient_id": "P006", "institution_name": "西湖区文新街道社区卫生服务中心", "severity": "warn", "description": "深夜访问: 23:09", "timestamp": "2024-11-23 23:09:53"}, {"rule_name": "深夜访问检测", "patient_id": "P004", "institution_name": "武侯区玉林社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:23", "timestamp": "2024-11-25 01:23:41"}, {"rule_name": "深夜访问检测", "patient_id": "P027", "institution_name": "朝阳区社区卫生服务中心", "severity": "warn", "description": "深夜访问: 01:15", "timestamp": "2024-12-02 01:15:01"}, {"rule_name": "深夜访问检测", "patient_id": "P023", "institution_name": "北京协和医院", "severity": "warn", "description": "深夜访问: 05:49", "timestamp": "2024-12-02 05:49:29"}, {"rule_name": "深夜访问检测", "patient_id": "P044", "institution_name": "上海市精神卫生中心", "severity": "warn", "description": "深夜访问: 02:12", "timestamp": "2024-12-05 02:12:30"}], "summary": {"total_records": 500, "total_patients": 50, "total_institutions": 10, "total_anomalies": 226}}</script>
+    <script>
+        // 从嵌入的JSON数据初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            const dataEl = document.getElementById('report-data');
+            if (dataEl) {
+                try {
+                    window.reportData = JSON.parse(dataEl.textContent);
+                } catch (e) {
+                    console.error('Failed to parse report data:', e);
+                }
+            }
+        });
+    </script>
+</body>
+</html>
